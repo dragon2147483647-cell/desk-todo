@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>DeskTodo</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="collapsed">
+
+  <!-- Collapsed: floating orb -->
+  <div id="orb" class="orb">
+    <div class="orb-inner">
+      <span class="orb-count" id="orbCount">6</span>
+    </div>
+    <span class="orb-pomo" id="orbPomo" title="Focusing"></span>
+  </div>
+
+  <!-- Expanded: frosted card -->
+  <div id="panel" class="panel">
+    <div class="panel-header">
+      <div class="date-line" id="dateLine">NOVEMBER 27, FRIDAY</div>
+      <div class="header-actions">
+        <button class="icon-btn" id="pomoBtn" title="Focus timer" aria-label="Focus timer">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="7.5"/><path d="M12 13V9.5"/><path d="M12 13l2.8 2"/><path d="M9.5 2.5h5"/><path d="M12 2.5v3"/></svg>
+        </button>
+        <button class="icon-btn" id="pinBtn" title="Keep on top" aria-label="Keep on top">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6l-.7 5.2 3 3.3H6.7l3-3.3L9 3z"/><path d="M12 11.5V21"/></svg>
+        </button>
+        <button class="icon-btn" id="eyeBtn" title="Hide to menu bar" aria-label="Hide to menu bar">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 6.5 12 6.5 21.5 12 21.5 12 18 17.5 12 17.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.6"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Focus timer panel -->
+    <section class="pomo-panel" id="pomoPanel" hidden>
+      <div class="pomo-top">
+        <span class="pomo-title">Focus</span>
+        <span class="pomo-today" id="pomoToday">0 min today</span>
+      </div>
+      <div class="pomo-timer-row">
+        <div class="pomo-clock" id="pomoClock">25:00</div>
+        <div class="pomo-controls">
+          <div class="pomo-lengths" id="pomoLengths">
+            <button data-min="15">15</button><button data-min="25" class="active">25</button><button data-min="45">45</button><button data-min="60">60</button>
+          </div>
+          <button class="pomo-action" id="pomoAction">Start</button>
+        </div>
+      </div>
+      <div class="pomo-log" id="pomoLog"></div>
+    </section>
+
+    <!-- Status tabs -->
+    <nav class="tabs" id="tabs">
+      <button class="tab active" data-status="todo">To-do</button>
+      <button class="tab" data-status="pending">Pending</button>
+      <button class="tab" data-status="completed">Completed</button>
+      <button class="tab" data-status="cancelled">Cancelled</button>
+    </nav>
+
+    <!-- Grouped list -->
+    <main class="list-area" id="listArea"></main>
+
+    <!-- Quick add -->
+    <div class="quick-add" id="quickAdd">
+      <div class="quick-row">
+        <span class="hash">#</span>
+        <input id="quickInput" type="text" maxlength="160" autocomplete="off" spellcheck="false"
+               placeholder="Add new todo" />
+        <button class="add-btn" id="addBtn" title="Add" aria-label="Add">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+      </div>
+      <div class="syntax-hint" id="syntaxHint">
+        <span><b>#work</b> category</span><span><b>!10/28</b> due</span><span><b>@9:00</b> remind</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit overlay -->
+  <div class="editor-overlay" id="editorOverlay" hidden>
+    <div class="editor-card">
+      <div class="editor-head">Edit todo <button class="editor-close" id="editorClose">×</button></div>
+      <input class="editor-text" id="editorText" type="text" maxlength="160" />
+      <div class="editor-grid">
+        <label>Category<select id="editorCat"></select></label>
+        <label>Status<select id="editorStatus">
+          <option value="todo">To-do</option><option value="pending">Pending</option>
+          <option value="completed">Completed</option><option value="cancelled">Cancelled</option>
+        </select></label>
+        <label>Due date<input id="editorDue" type="text" placeholder="e.g. 10/28 or 2026-10-28" /></label>
+        <label>Remind at<input id="editorRemind" type="datetime-local" /></label>
+      </div>
+      <div class="editor-foot">
+        <button class="danger-btn" id="editorDelete">Delete</button>
+        <button class="primary-btn" id="editorSave">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Focus complete overlay -->
+  <div class="done-overlay" id="doneOverlay" hidden>
+    <div class="done-card">
+      <div class="done-mark">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.6 2.6L16.5 9"/></svg>
+      </div>
+      <div class="done-title">Focus complete</div>
+      <div class="done-sub" id="doneSub">Nice work. What did you get done?</div>
+      <input id="doneNote" type="text" maxlength="120" placeholder="e.g. Drafted the weekly report" />
+      <div class="done-foot"><button class="skip-btn" id="doneSkip">Skip</button><button class="primary-btn" id="doneSave">Save note</button></div>
+    </div>
+  </div>
+
+  <script src="renderer.js"></script>
+</body>
+</html>
