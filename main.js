@@ -15,6 +15,8 @@ let win = null;
 let tray = null;
 let isExpanded = false;
 let isHidden = false;
+let collapseAnchorX = null;
+let collapseAnchorY = null;
 
 /* ---------------- 数据存储 ---------------- */
 const storePath = path.join(app.getPath('userData'), 'desk-todo-store.json');
@@ -170,18 +172,29 @@ function pomoStop() {
 }
 
 /* ---------------- 窗口 ---------------- */
-// 以右边缘为锚点：展开/收起时右侧对齐，卡片从右上角向下生长
-function anchorRight(bounds, width) {
+// 以左边缘为锚点：卡片从悬浮球位置向下展开，收起时回到同一左边缘
+function clampX(display, x, width) {
+  return Math.max(display.workArea.x, Math.min(Math.round(x), display.workArea.x + display.workArea.width - width));
+}
+function anchorLeft(bounds, width) {
   const display = screen.getDisplayMatching(bounds);
-  const rightEdge = bounds.x + bounds.width;
-  let x = Math.round(rightEdge - width);
-  x = Math.max(display.workArea.x, Math.min(x, display.workArea.x + display.workArea.width - width));
-  return x;
+  return clampX(display, bounds.x, width);
 }
 function createWindow() {
   const primary = screen.getPrimaryDisplay();
-  const startX = Math.round(primary.workArea.x + primary.workArea.width - COLLAPSED - EDGE_GAP);
-  const startY = primary.workArea.y + EDGE_GAP;
+  // 恢复上次拖动的位置（若仍在某个显示器工作区内），否则右上角默认位置
+  const saved = readStore().orbPos;
+  let startX, startY;
+  if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y) &&
+      screen.getAllDisplays().some((d) => {
+        const w = d.workArea;
+        return saved.x >= w.x - 40 && saved.x <= w.x + w.width && saved.y >= w.y - 40 && saved.y <= w.y + w.height;
+      })) {
+    startX = Math.round(saved.x); startY = Math.round(saved.y);
+  } else {
+    startX = Math.round(primary.workArea.x + primary.workArea.width - COLLAPSED - EDGE_GAP);
+    startY = primary.workArea.y + EDGE_GAP;
+  }
 
   win = new BrowserWindow({
     x: startX,
@@ -234,8 +247,18 @@ function expandWindow() {
   if (!win || isExpanded || isHidden) return;
   isExpanded = true;
   const b = win.getBounds();
-  const x = anchorRight(b, EXPANDED_W);
-  win.setBounds({ x, y: b.y, width: EXPANDED_W, height: EXPANDED_H });
+  collapseAnchorX = b.x; collapseAnchorY = b.y;
+  const display = screen.getDisplayMatching(b);
+  // 卡片默认向左展开（球贴右边缘时正好铺满右侧），靠近左边缘时改为向右展开
+  let x = b.x + COLLAPSED - EXPANDED_W;
+  if (x < display.workArea.x) x = b.x;
+  x = clampX(display, x, EXPANDED_W);
+  // 高度超出屏幕底部则上移
+  let y = b.y;
+  if (y + EXPANDED_H > display.workArea.y + display.workArea.height) {
+    y = Math.max(display.workArea.y, display.workArea.y + display.workArea.height - EXPANDED_H);
+  }
+  win.setBounds({ x, y, width: EXPANDED_W, height: EXPANDED_H });
   win.setOpacity(1);
   if (win && !win.isDestroyed()) win.webContents.send('window-expanded');
 }
@@ -243,8 +266,11 @@ function collapseWindow() {
   if (!win || !isExpanded) return;
   isExpanded = false;
   const b = win.getBounds();
-  const x = anchorRight(b, COLLAPSED);
-  win.setBounds({ x, y: b.y, width: COLLAPSED, height: COLLAPSED });
+  const display = screen.getDisplayMatching(b);
+  // 收起时回到卡片左上角对应的球位置（即展开前记录的位置）
+  const x = clampX(display, collapseAnchorX ?? b.x, COLLAPSED);
+  const y = Math.max(display.workArea.y, Math.min(collapseAnchorY ?? b.y, display.workArea.y + display.workArea.height - COLLAPSED));
+  win.setBounds({ x, y, width: COLLAPSED, height: COLLAPSED });
   win.setOpacity(0.68);
   if (win && !win.isDestroyed()) win.webContents.send('window-collapsed');
 }
@@ -294,6 +320,23 @@ ipcMain.handle('store-get', () => readStore());
 ipcMain.on('pin-toggle', (_, pinned) => {
   if (!win) return;
   win.setAlwaysOnTop(!!pinned, 'screen-saver');
+});
+// 收起态拖动：按相对位移移动窗口，并限制在当前显示器工作区内
+ipcMain.on('orb-move', (_, { dx, dy }) => {
+  if (!win || isExpanded || isHidden) return;
+  const b = win.getBounds();
+  const display = screen.getDisplayMatching(b);
+  const x = Math.max(display.workArea.x, Math.min(Math.round(b.x + dx), display.workArea.x + display.workArea.width - COLLAPSED));
+  const y = Math.max(display.workArea.y, Math.min(Math.round(b.y + dy), display.workArea.y + display.workArea.height - COLLAPSED));
+  win.setPosition(x, y);
+});
+// 拖动结束：持久化小球位置
+ipcMain.on('orb-position-save', () => {
+  if (!win || isExpanded) return;
+  const b = win.getBounds();
+  const store = readStore();
+  store.orbPos = { x: b.x, y: b.y };
+  writeStore(store);
 });
 ipcMain.on('pomodoro-start', (_, { minutes, note }) => pomoStart(minutes, note));
 ipcMain.on('pomodoro-stop', () => pomoStop());

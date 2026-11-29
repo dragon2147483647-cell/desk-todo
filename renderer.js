@@ -97,7 +97,7 @@ function todoHtml(t) {
   const reminder = t.remindAt ? ' ⏰' : '';
   const due = t.due ? `<span class="due-tag ${dueState(t.due)}">${escapeHtml(t.due)}</span>` : '';
   const moveLabel = currentStatus === 'todo' ? '→P' : currentStatus === 'pending' ? '→T' : '↺';
-  return `<div class="todo-item ${done ? 'is-done' : ''} ${cancelled ? 'is-cancelled' : ''}" data-id="${t.id}">
+  return `<div class="todo-item ${done ? 'is-done' : ''} ${cancelled ? 'is-cancelled' : ''}" draggable="true" data-id="${t.id}">
     <button class="check ${cls}" data-act="check">${done ? '✓' : cancelled ? '–' : ''}</button>
     <span class="todo-text" data-act="edit">${escapeHtml(t.text)}${reminder}</span>
     ${due}
@@ -136,9 +136,35 @@ function updatePomoRunningState(running) {
 
 /* ---------------- 事件绑定 ---------------- */
 function bind() {
-  // hover 展开 / 移开收起
+  // 收起态小球拖动（指针捕获，窗口跟随鼠标）
+  let orbDragging = false;
+  let lastX = 0, lastY = 0;
+  const orbEl = $('#orb');
+  orbEl.addEventListener('pointerdown', (e) => {
+    if (!document.body.classList.contains('collapsed') || e.button !== 0) return;
+    orbDragging = true;
+    lastX = e.screenX; lastY = e.screenY;
+    orbEl.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  orbEl.addEventListener('pointermove', (e) => {
+    if (!orbDragging) return;
+    const dx = e.screenX - lastX, dy = e.screenY - lastY;
+    if (dx || dy) { api.orbMove(dx, dy); lastX = e.screenX; lastY = e.screenY; }
+  });
+  const endDrag = (e) => {
+    if (!orbDragging) return;
+    orbDragging = false;
+    try { orbEl.releasePointerCapture(e.pointerId); } catch (_) {}
+    api.orbSavePosition();
+    leaveGuard = Date.now() + 250; // 避免刚拖完就被 hover 误展开
+  };
+  orbEl.addEventListener('pointerup', endDrag);
+  orbEl.addEventListener('pointercancel', endDrag);
+
+  // hover 展开 / 移开收起（拖动中抑制展开）
   document.body.addEventListener('mouseenter', () => {
-    if (document.body.classList.contains('collapsed') && !modalOpen) api.expand();
+    if (document.body.classList.contains('collapsed') && !modalOpen && !orbDragging && Date.now() > leaveGuard) api.expand();
   });
   document.body.addEventListener('mouseleave', () => {
     if (!document.body.classList.contains('collapsed') && !modalOpen && Date.now() > leaveGuard) api.collapse();
@@ -184,6 +210,49 @@ function bind() {
     } else if (btn.dataset.act === 'edit') {
       openEditor(todo);
     }
+  });
+
+  // 拖动排序：同组内重排，跨组改分类；顺序即 store.todos 数组顺序
+  let dragId = null;
+  let dropTargetId = null;
+  let dropAfter = false;
+  $('#listArea').addEventListener('dragstart', (e) => {
+    const item = e.target.closest('.todo-item');
+    if (!item) return;
+    dragId = item.dataset.id;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', dragId);
+    setTimeout(() => item.classList.add('dragging'), 0);
+  });
+  $('#listArea').addEventListener('dragover', (e) => {
+    if (!dragId) return;
+    const item = e.target.closest('.todo-item');
+    if (!item || item.dataset.id === dragId) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    const rect = item.getBoundingClientRect();
+    dropAfter = rect.height > 0 && e.clientY > rect.top + rect.height / 2;
+    dropTargetId = item.dataset.id;
+    $$('#listArea .todo-item').forEach((el) => el.classList.remove('drop-before', 'drop-after'));
+    item.classList.add(dropAfter ? 'drop-after' : 'drop-before');
+  });
+  $('#listArea').addEventListener('drop', (e) => {
+    if (!dragId || !dropTargetId) return;
+    e.preventDefault();
+    const from = store.todos.findIndex((t) => t.id === dragId);
+    const moved = store.todos.splice(from, 1)[0];
+    const target = store.todos.find((t) => t.id === dropTargetId);
+    if (target) moved.category = target.category; // 跨组拖动则改分类
+    let to = store.todos.findIndex((t) => t.id === dropTargetId);
+    if (dropAfter) to += 1;
+    store.todos.splice(to, 0, moved);
+    dragId = null; dropTargetId = null;
+    $$('#listArea .todo-item').forEach((el) => el.classList.remove('dragging', 'drop-before', 'drop-after'));
+    save(); render();
+  });
+  $('#listArea').addEventListener('dragend', () => {
+    dragId = null; dropTargetId = null;
+    $$('#listArea .todo-item').forEach((el) => el.classList.remove('dragging', 'drop-before', 'drop-after'));
   });
 
   // 快速录入

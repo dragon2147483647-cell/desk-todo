@@ -7,6 +7,8 @@ contextBridge.exposeInMainWorld('deskAPI', {
   hide: () => ipcRenderer.send('hide-window'),
   quit: () => ipcRenderer.send('quit-app'),
   pin: (pinned) => ipcRenderer.send('pin-toggle', pinned),
+  orbMove: (dx, dy) => ipcRenderer.send('orb-move', { dx, dy }),
+  orbSavePosition: () => ipcRenderer.send('orb-position-save'),
   onExpanded: (cb) => ipcRenderer.on('window-expanded', cb),
   onCollapsed: (cb) => ipcRenderer.on('window-collapsed', cb),
 

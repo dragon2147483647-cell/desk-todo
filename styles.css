@@ -25,8 +25,9 @@ button { cursor: pointer; }
 /* ---------- 收起态：悬浮球 ---------- */
 .orb {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-  -webkit-app-region: no-drag;
+  -webkit-app-region: no-drag; cursor: grab; touch-action: none;
 }
+.orb:active { cursor: grabbing; }
 .orb-inner {
   width: 40px; height: 40px; border-radius: 50%;
   background: rgba(250, 248, 244, 0.86);
@@ -118,8 +119,15 @@ body:not(.collapsed) #orb { display: none; }
 .group.collapsed .group-items { display: none; }
 .group-count { margin-left: auto; font-weight: 400; color: #b0a99f; }
 .group-items { display: flex; flex-direction: column; gap: 1px; }
-.todo-item { display: flex; align-items: flex-start; gap: 8px; padding: 4px 3px; border-radius: 6px; position: relative; }
+.todo-item { display: flex; align-items: flex-start; gap: 8px; padding: 4px 3px; border-radius: 6px; position: relative; cursor: grab; }
 .todo-item:hover { background: rgba(255,255,255,.38); }
+.todo-item:active { cursor: grabbing; }
+.todo-item.dragging { opacity: .35; }
+.todo-item.drop-before::before, .todo-item.drop-after::after {
+  content: ''; position: absolute; left: 4px; right: 4px; height: 2px; border-radius: 2px; background: var(--accent);
+}
+.todo-item.drop-before::before { top: -1px; }
+.todo-item.drop-after::after { bottom: -1px; }
 .check {
   width: 15px; height: 15px; flex: none; margin-top: 1px; border: 1.5px solid #aaa298; border-radius: 4px;
   background: rgba(255,255,255,.35); cursor: pointer; display: flex; align-items: center; justify-content: center;

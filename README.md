@@ -4,7 +4,8 @@ An always-on-top, hover-to-expand desktop to-do widget for macOS. The goal is si
 
 ## Features
 
-- **Floating orb** — semi-transparent when collapsed, shows the number of open tasks. Hover to expand, move away to auto-collapse.
+- **Floating orb** — semi-transparent when collapsed, shows the number of open tasks. Hover to expand, move away to auto-collapse. Drag the orb to reposition it anywhere on screen; the position is remembered across restarts.
+- **Drag to reorder** — drag any task to reorder it, or drop it into another category group to recategorize. Order is saved automatically.
 - **Status tabs** — To-do / Pending / Completed / Cancelled.
 - **Grouped by category** — work / life / sports / study (collapsible groups).
 - **Quick add** — type and press Enter. Inline syntax: `#work` for category, `!12/27` for due date, `@9:00` for a reminder.
