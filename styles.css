@@ -122,12 +122,16 @@ body:not(.collapsed) #orb { display: none; }
 .todo-item { display: flex; align-items: flex-start; gap: 8px; padding: 4px 3px; border-radius: 6px; position: relative; cursor: grab; }
 .todo-item:hover { background: rgba(255,255,255,.38); }
 .todo-item:active { cursor: grabbing; }
-.todo-item.dragging { opacity: .35; }
+.todo-item.dragging { opacity: .75; background: rgba(255,255,255,.6); box-shadow: 0 6px 18px rgba(40,35,28,.18); }
 .todo-item.drop-before::before, .todo-item.drop-after::after {
   content: ''; position: absolute; left: 4px; right: 4px; height: 2px; border-radius: 2px; background: var(--accent);
 }
 .todo-item.drop-before::before { top: -1px; }
 .todo-item.drop-after::after { bottom: -1px; }
+.drop-placeholder {
+  border: 1px dashed rgba(110,100,88,.35); border-radius: 6px; background: rgba(255,255,255,.18);
+  margin: 1px 0; flex: none;
+}
 .check {
   width: 15px; height: 15px; flex: none; margin-top: 1px; border: 1.5px solid #aaa298; border-radius: 4px;
   background: rgba(255,255,255,.35); cursor: pointer; display: flex; align-items: center; justify-content: center;

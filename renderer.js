@@ -182,7 +182,7 @@ function todoHtml(t) {
   const reminder = t.remindAt ? ' ⏰' : '';
   const due = t.due ? `<span class="due-tag ${dueState(t.due)}">${escapeHtml(t.due)}</span>` : '';
   const moveLabel = currentStatus === 'todo' ? '→P' : currentStatus === 'pending' ? '→T' : '↺';
-  return `<div class="todo-item ${done ? 'is-done' : ''} ${cancelled ? 'is-cancelled' : ''}" draggable="true" data-id="${t.id}">
+  return `<div class="todo-item ${done ? 'is-done' : ''} ${cancelled ? 'is-cancelled' : ''}" data-id="${t.id}">
     <button class="check ${cls}" data-act="check">${done ? '✓' : cancelled ? '–' : ''}</button>
     <span class="todo-text" data-act="edit">${escapeHtml(t.text)}${reminder}</span>
     ${due}
@@ -323,48 +323,132 @@ function bind() {
     }
   });
 
-  // 拖动排序：同组内重排，跨组改分类；顺序即 store.todos 数组顺序
-  let dragId = null;
-  let dropTargetId = null;
-  let dropAfter = false;
-  $('#listArea').addEventListener('dragstart', (e) => {
+  // 拖动排序（pointer 事件自实现，不依赖 HTML5 DnD，在 Electron 透明窗里更可靠）
+  // 顺序即 store.todos 数组顺序；跨组拖动时同时修改分类
+  let sortDrag = null; // { id, el, startY, placeholder, active }
+  const listEl = $('#listArea');
+
+  function clearDropMarks() {
+    $$('#listArea .todo-item').forEach((el) => el.classList.remove('drop-before', 'drop-after'));
+  }
+  function makePlaceholder(el) {
+    const ph = document.createElement('div');
+    ph.className = 'drop-placeholder';
+    ph.style.height = el.getBoundingClientRect().height + 'px';
+    return ph;
+  }
+  // 根据鼠标 Y 找到应插入的 todo 元素（跨组也支持）
+  function findDropTarget(y) {
+    const items = $$('#listArea .todo-item').filter((el) => el !== sortDrag.el);
+    for (const el of items) {
+      const r = el.getBoundingClientRect();
+      if (y < r.top + r.height / 2) return { el, after: false };
+    }
+    if (items.length) return { el: items[items.length - 1], after: true };
+    return null;
+  }
+  // 把占位符移到目标位置（目标可能属于另一个分组）
+  function placePlaceholder(t) {
+    const ph = sortDrag.placeholder;
+    if (!t) {
+      const group = $('#listArea .group');
+      if (group) group.querySelector('.group-items').appendChild(ph);
+      return;
+    }
+    const parent = t.el.parentNode;
+    const ref = t.after ? t.el.nextSibling : t.el;
+    // 占位符必须在同一 parent 下，且 ref 必须是 parent 的子节点
+    if (ref && ref.parentNode === parent) parent.insertBefore(ph, ref);
+    else parent.appendChild(ph);
+  }
+
+  listEl.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    // 交互控件（勾选/状态/编辑）不触发拖动
+    if (e.target.closest('[data-act]') || e.target.closest('.group-head')) return;
     const item = e.target.closest('.todo-item');
     if (!item) return;
-    dragId = item.dataset.id;
-    e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/plain', dragId);
-    setTimeout(() => item.classList.add('dragging'), 0);
+    sortDrag = { id: item.dataset.id, el: item, startY: e.clientY, placeholder: null, active: false, pointerId: e.pointerId };
+    try { item.setPointerCapture(e.pointerId); } catch (_) { /* 合成事件无 active pointer 时忽略 */ }
   });
-  $('#listArea').addEventListener('dragover', (e) => {
-    if (!dragId) return;
-    const item = e.target.closest('.todo-item');
-    if (!item || item.dataset.id === dragId) return;
+  listEl.addEventListener('pointermove', (e) => {
+    if (!sortDrag) return;
+    if (!sortDrag.active) {
+      if (Math.abs(e.clientY - sortDrag.startY) < 5) return; // 阈值，避免误触
+      sortDrag.active = true;
+      sortDrag.placeholder = makePlaceholder(sortDrag.el);
+      sortDrag.el.parentNode.insertBefore(sortDrag.placeholder, sortDrag.el);
+      sortDrag.el.classList.add('dragging');
+      sortDrag.el.style.position = 'fixed';
+      sortDrag.el.style.zIndex = '50';
+      sortDrag.el.style.pointerEvents = 'none';
+      sortDrag.el.style.width = (sortDrag.placeholder.getBoundingClientRect().width) + 'px';
+    }
     e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
-    const rect = item.getBoundingClientRect();
-    dropAfter = rect.height > 0 && e.clientY > rect.top + rect.height / 2;
-    dropTargetId = item.dataset.id;
-    $$('#listArea .todo-item').forEach((el) => el.classList.remove('drop-before', 'drop-after'));
-    item.classList.add(dropAfter ? 'drop-after' : 'drop-before');
+    // 悬浮元素跟随鼠标（保持水平位置，垂直跟随）
+    const r = sortDrag.el.getBoundingClientRect();
+    const offsetY = sortDrag.startY - r.top;
+    sortDrag.el.style.left = r.left + 'px';
+    sortDrag.el.style.top = (e.clientY - offsetY) + 'px';
+    // 计算插入点并移动占位符（支持跨组）
+    clearDropMarks();
+    const t = findDropTarget(e.clientY);
+    placePlaceholder(t);
+    if (t && sortDrag.placeholder.parentNode === t.el.parentNode) {
+      t.el.classList.add(t.after ? 'drop-after' : 'drop-before');
+    }
   });
-  $('#listArea').addEventListener('drop', (e) => {
-    if (!dragId || !dropTargetId) return;
-    e.preventDefault();
-    const from = store.todos.findIndex((t) => t.id === dragId);
-    const moved = store.todos.splice(from, 1)[0];
-    const target = store.todos.find((t) => t.id === dropTargetId);
-    if (target) moved.category = target.category; // 跨组拖动则改分类
-    let to = store.todos.findIndex((t) => t.id === dropTargetId);
-    if (dropAfter) to += 1;
-    store.todos.splice(to, 0, moved);
-    dragId = null; dropTargetId = null;
-    $$('#listArea .todo-item').forEach((el) => el.classList.remove('dragging', 'drop-before', 'drop-after'));
-    save(); render();
-  });
-  $('#listArea').addEventListener('dragend', () => {
-    dragId = null; dropTargetId = null;
-    $$('#listArea .todo-item').forEach((el) => el.classList.remove('dragging', 'drop-before', 'drop-after'));
-  });
+  function finishSort(e) {
+    if (!sortDrag) return;
+    if (sortDrag.active) {
+      try { sortDrag.el.releasePointerCapture(sortDrag.pointerId); } catch (_) {}
+      // 占位符所在位置 = 目标顺序；用相邻 todo 元素推算插入索引
+      const ph = sortDrag.placeholder;
+      const parent = ph.parentNode;
+      const groupEl = parent.closest('.group');
+      const targetCat = groupEl ? groupEl.dataset.cat : null;
+      // 重建 store.todos：先移除被拖项，再按占位符位置插回
+      const moved = store.todos.find((t) => t.id === sortDrag.id);
+      store.todos = store.todos.filter((t) => t.id !== sortDrag.id);
+      if (targetCat) moved.category = targetCat;
+      // DOM 顺序对应的全局索引：找到占位符前最后一个可见 todo 在 store 中的索引
+      const beforeId = (() => {
+        let node2 = ph.previousSibling;
+        while (node2) {
+          if (node2.classList && node2.classList.contains('todo-item')) return node2.dataset.id;
+          node2 = node2.previousSibling;
+        }
+        return null;
+      })();
+      let to = store.todos.length;
+      if (beforeId) {
+        const idx = store.todos.findIndex((t) => t.id === beforeId);
+        if (idx >= 0) to = idx + 1;
+      } else {
+        // 插到该组最前：找到该组第一个元素在 store 中的位置
+        const firstVisible = parent.querySelector('.todo-item');
+        if (firstVisible) {
+          const idx = store.todos.findIndex((t) => t.id === firstVisible.dataset.id);
+          if (idx >= 0) to = idx;
+        }
+      }
+      store.todos.splice(to, 0, moved);
+      // 清理 DOM 样式
+      sortDrag.el.classList.remove('dragging');
+      sortDrag.el.style.position = '';
+      sortDrag.el.style.zIndex = '';
+      sortDrag.el.style.pointerEvents = '';
+      sortDrag.el.style.width = '';
+      sortDrag.el.style.left = '';
+      sortDrag.el.style.top = '';
+      ph.replaceWith(sortDrag.el);
+      clearDropMarks();
+      save(); render();
+    }
+    sortDrag = null;
+  }
+  listEl.addEventListener('pointerup', finishSort);
+  listEl.addEventListener('pointercancel', finishSort);
 
   // 快速录入
   function addTodo() {
