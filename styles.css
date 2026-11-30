@@ -175,6 +175,12 @@ body:not(.collapsed) #orb { display: none; }
 .quick-add:focus-within .syntax-hint { opacity: 1; }
 .syntax-hint b { color: #8d857a; font-weight: 600; }
 
+/* ---------- 完成烟花特效 ---------- */
+.fx-canvas {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  pointer-events: none; z-index: 20;
+}
+
 /* ---------- 编辑弹层 ---------- */
 .editor-overlay, .done-overlay {
   position: absolute; inset: 0; border-radius: 18px; display: flex; align-items: center; justify-content: center;

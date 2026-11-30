@@ -8,7 +8,6 @@ let currentStatus = 'todo';
 let editingId = null;
 let pomoMinutes = 25;
 let finishedSession = null;
-let leaveGuard = 0;
 let modalOpen = false;
 
 /* ---------------- 工具 ---------------- */
@@ -51,6 +50,92 @@ function dueState(due) {
   if (target < today) target = new Date(year + 1, m - 1, d);
   const days = Math.round((target - today) / 86400000);
   return days <= 2 ? 'soon' : '';
+}
+
+/* ---------------- 完成烟花特效 ---------------- */
+const fxCanvas = null; // 延迟初始化
+let fxParticles = [];
+let fxRunning = false;
+function initFx() {
+  const c = document.getElementById('fxCanvas');
+  if (!c) return null;
+  const dpr = window.devicePixelRatio || 1;
+  const w = window.innerWidth || c.clientWidth || 388;
+  const h = window.innerHeight || c.clientHeight || 566;
+  const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+  if (c.width !== pw || c.height !== ph) {
+    c.width = pw; c.height = ph;
+    c.style.width = w + 'px'; c.style.height = h + 'px';
+  }
+  const ctx = c.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, w, h };
+}
+function burstFirework(x, y) {
+  const c = initFx();
+  if (!c) return;
+  const colors = ['#e2574c','#f2a93b','#5f9c72','#5a8fd6','#a97fd0','#e86fa0','#f5d76e'];
+  // 2~3 簇错开绽放
+  const bursts = [
+    { x, y, n: 26, spread: 3.4 },
+    { x: x + (Math.random()*40-20), y: y - 14, n: 18, spread: 2.6, delay: 90 },
+    { x: x + (Math.random()*50-25), y: y - 8, n: 14, spread: 2.2, delay: 180 }
+  ];
+  const now = performance.now();
+  for (const b of bursts) {
+    for (let i = 0; i < b.n; i++) {
+      const ang = (Math.PI * 2 * i) / b.n + Math.random() * 0.3;
+      const speed = b.spread * (0.55 + Math.random() * 0.75);
+      fxParticles.push({
+        x: b.x, y: b.y,
+        vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed - 0.5,
+        born: now + (b.delay || 0), life: 620 + Math.random() * 420,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        size: 1.5 + Math.random() * 1.8,
+        star: Math.random() < 0.28
+      });
+    }
+  }
+  if (!fxRunning) { fxRunning = true; }
+  fxTick(performance.now()); // 立即绘制首帧，不依赖动画帧调度
+}
+function fxTick(now) {
+  const c = initFx();
+  if (!c) { fxRunning = false; return; }
+  const { ctx, w, h } = c;
+  ctx.clearRect(0, 0, w, h);
+  // 尚未到绽放时间的粒子（born 在未来）保留，已过期的清除
+  fxParticles = fxParticles.filter((p) => now < p.born || now - p.born < p.life);
+  for (const p of fxParticles) {
+    if (now < p.born) continue; // 还没到绽放时间
+    const age = now - p.born;
+    const t = age / p.life;
+    p.x += p.vx; p.y += p.vy;
+    p.vy += 0.045; p.vx *= 0.985; p.vy *= 0.985;
+    const alpha = Math.max(0, 1 - t * t);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = p.color;
+    if (p.star) {
+      // 四角星
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(age * 0.004);
+      const r = p.size * 2.2;
+      ctx.beginPath();
+      ctx.moveTo(0, -r); ctx.quadraticCurveTo(0, 0, r, 0);
+      ctx.quadraticCurveTo(0, 0, 0, r); ctx.quadraticCurveTo(0, 0, -r, 0);
+      ctx.quadraticCurveTo(0, 0, 0, -r);
+      ctx.fill();
+      ctx.restore();
+    } else {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * (1 - t * 0.5), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+  if (fxParticles.length) setTimeout(() => fxTick(performance.now()), 16);
+  else { fxRunning = false; ctx.clearRect(0, 0, w, h); }
 }
 
 /* ---------------- 渲染 ---------------- */
@@ -136,13 +221,22 @@ function updatePomoRunningState(running) {
 
 /* ---------------- 事件绑定 ---------------- */
 function bind() {
-  // 收起态小球拖动（指针捕获，窗口跟随鼠标）
+  // 收起态小球：
+  //  - hover 延迟展开，留出时间让用户按住拖动
+  //  - pointerdown 立刻取消待展开；移动则拖动，未移动则单击展开
+  let hoverTimer = null;
   let orbDragging = false;
+  let orbMoved = false;
   let lastX = 0, lastY = 0;
+  const HOVER_DELAY = 320;
   const orbEl = $('#orb');
+  const clearHover = () => { if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; } };
+
   orbEl.addEventListener('pointerdown', (e) => {
     if (!document.body.classList.contains('collapsed') || e.button !== 0) return;
+    clearHover(); // 关键：按下即取消展开，否则窗口会变大导致无法拖动
     orbDragging = true;
+    orbMoved = false;
     lastX = e.screenX; lastY = e.screenY;
     orbEl.setPointerCapture(e.pointerId);
     e.preventDefault();
@@ -150,30 +244,42 @@ function bind() {
   orbEl.addEventListener('pointermove', (e) => {
     if (!orbDragging) return;
     const dx = e.screenX - lastX, dy = e.screenY - lastY;
-    if (dx || dy) { api.orbMove(dx, dy); lastX = e.screenX; lastY = e.screenY; }
+    if (dx || dy) {
+      orbMoved = true;
+      api.orbMove(dx, dy);
+      lastX = e.screenX; lastY = e.screenY;
+    }
   });
   const endDrag = (e) => {
     if (!orbDragging) return;
     orbDragging = false;
     try { orbEl.releasePointerCapture(e.pointerId); } catch (_) {}
-    api.orbSavePosition();
-    leaveGuard = Date.now() + 250; // 避免刚拖完就被 hover 误展开
+    if (orbMoved) {
+      api.orbSavePosition(); // 拖动后鼠标仍在球上，不会再触发 mouseenter，不会误展开
+    } else {
+      api.expand(); // 只是点击小球 → 展开
+    }
+    orbMoved = false;
   };
   orbEl.addEventListener('pointerup', endDrag);
   orbEl.addEventListener('pointercancel', endDrag);
 
-  // hover 展开 / 移开收起（拖动中抑制展开）
+  // hover 延迟展开 / 移开收起
   document.body.addEventListener('mouseenter', () => {
-    if (document.body.classList.contains('collapsed') && !modalOpen && !orbDragging && Date.now() > leaveGuard) api.expand();
+    clearHover();
+    if (document.body.classList.contains('collapsed') && !modalOpen && !orbDragging) {
+      hoverTimer = setTimeout(() => {
+        hoverTimer = null;
+        if (document.body.classList.contains('collapsed') && !orbDragging && !modalOpen) api.expand();
+      }, HOVER_DELAY);
+    }
   });
   document.body.addEventListener('mouseleave', () => {
-    if (!document.body.classList.contains('collapsed') && !modalOpen && Date.now() > leaveGuard) api.collapse();
+    clearHover();
+    if (!document.body.classList.contains('collapsed') && !modalOpen) api.collapse();
   });
-  api.onExpanded(() => {
-    document.body.classList.remove('collapsed');
-    leaveGuard = Date.now() + 300;
-  });
-  api.onCollapsed(() => document.body.classList.add('collapsed'));
+  api.onExpanded(() => { clearHover(); document.body.classList.remove('collapsed'); });
+  api.onCollapsed(() => { clearHover(); document.body.classList.add('collapsed'); });
 
   // 标签页
   $('#tabs').addEventListener('click', (e) => {
@@ -200,7 +306,12 @@ function bind() {
     const id = btn.closest('.todo-item').dataset.id;
     const todo = store.todos.find((t) => t.id === id); if (!todo) return;
     if (btn.dataset.act === 'check') {
-      todo.status = todo.status === 'completed' || todo.status === 'cancelled' ? 'todo' : 'completed';
+      const becomingDone = todo.status !== 'completed' && todo.status !== 'cancelled';
+      todo.status = becomingDone ? 'completed' : 'todo';
+      if (becomingDone) {
+        const r = btn.getBoundingClientRect();
+        burstFirework(r.left + r.width / 2, r.top + r.height / 2);
+      }
       save(); render();
     } else if (btn.dataset.act === 'move') {
       if (currentStatus === 'pending') todo.status = 'todo';
@@ -346,7 +457,6 @@ function finishPomo(note) {
   save();
   $('#doneOverlay').hidden = true;
   modalOpen = false;
-  leaveGuard = Date.now() + 300;
   renderPomo();
 }
 
@@ -375,7 +485,6 @@ function toLocalInput(d) { return `${localDateKey(d)}T${pad(d.getHours())}:${pad
 function closeEditor() {
   $('#editorOverlay').hidden = true;
   modalOpen = false;
-  leaveGuard = Date.now() + 300;
 }
 function saveEditor() {
   const t = store.todos.find((x) => x.id === editingId); if (!t) return closeEditor();
