@@ -9,6 +9,7 @@ let editingId = null;
 let pomoMinutes = 25;
 let finishedSession = null;
 let modalOpen = false;
+let suppressCollapse = 0; // 番茄完成弹窗期间的防误收起截止时间戳
 
 /* ---------------- 工具 ---------------- */
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
@@ -276,7 +277,7 @@ function bind() {
   });
   document.body.addEventListener('mouseleave', () => {
     clearHover();
-    if (!document.body.classList.contains('collapsed') && !modalOpen) api.collapse();
+    if (!document.body.classList.contains('collapsed') && !modalOpen && Date.now() > suppressCollapse) api.collapse();
   });
   api.onExpanded(() => { clearHover(); document.body.classList.remove('collapsed'); });
   api.onCollapsed(() => { clearHover(); document.body.classList.add('collapsed'); });
@@ -508,6 +509,7 @@ function bind() {
   $('#doneSave').addEventListener('click', () => finishPomo($('#doneNote').value.trim()));
   $('#doneSkip').addEventListener('click', () => finishPomo(''));
   $('#doneNote').addEventListener('keydown', (e) => { if (e.key === 'Enter') finishPomo($('#doneNote').value.trim()); });
+  $('#doneOverlay').addEventListener('click', (e) => { if (e.target.id === 'doneOverlay') finishPomo(''); });
 
   // 编辑弹层
   $('#editorClose').addEventListener('click', closeEditor);
@@ -541,16 +543,27 @@ function finishPomo(note) {
   save();
   $('#doneOverlay').hidden = true;
   modalOpen = false;
-  renderPomo();
+  suppressCollapse = Date.now() + 600; // 关弹窗后短暂保持展开，避免鼠标不在窗口上导致瞬间收起
+  render(); renderPomo();
 }
 
 function showDone(session) {
   finishedSession = session;
   $('#doneSub').textContent = `Nice work. What did you get done in those ${session.minutes} minutes?`;
   $('#doneNote').value = session.note || store.lastPomodoroNote || '';
-  $('#doneOverlay').hidden = false;
+  // 关键：专注时窗口通常已收起，必须先展开再显示弹窗，否则弹层只有 44×44 看不见
   modalOpen = true;
-  setTimeout(() => $('#doneNote').focus(), 50);
+  const reveal = () => {
+    $('#doneOverlay').hidden = false;
+    setTimeout(() => $('#doneNote').focus(), 50);
+  };
+  if (document.body.classList.contains('collapsed')) {
+    api.expand();
+    // 等窗口展开完成后再显示（onExpanded 回调里处理更可靠）
+    setTimeout(reveal, 260);
+  } else {
+    reveal();
+  }
 }
 
 function openEditor(todo) {
