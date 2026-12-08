@@ -217,7 +217,7 @@ function createWindow() {
       spellcheck: false
     }
   });
-  win.setAlwaysOnTop(true, 'screen-saver');
+  win.setAlwaysOnTop(true, 'floating');
   win.setOpacity(0.68); // 收起时半透明，零干扰
   win.loadFile(path.join(__dirname, 'index.html'));
   // 若启动时鼠标正好停在悬浮球上，直接展开，省去一次移入动作
@@ -319,7 +319,7 @@ ipcMain.on('store-save', (_, data) => { writeStore(data); scheduleReminders(data
 ipcMain.handle('store-get', () => readStore());
 ipcMain.on('pin-toggle', (_, pinned) => {
   if (!win) return;
-  win.setAlwaysOnTop(!!pinned, 'screen-saver');
+  win.setAlwaysOnTop(!!pinned, 'floating');
 });
 // 收起态拖动：按相对位移移动窗口，并限制在当前显示器工作区内
 ipcMain.on('orb-move', (_, { dx, dy }) => {

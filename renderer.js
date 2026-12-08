@@ -369,7 +369,15 @@ function bind() {
     if (e.target.closest('[data-act]') || e.target.closest('.group-head')) return;
     const item = e.target.closest('.todo-item');
     if (!item) return;
-    sortDrag = { id: item.dataset.id, el: item, startY: e.clientY, placeholder: null, active: false, pointerId: e.pointerId };
+    const rect = item.getBoundingClientRect();
+    // 记录鼠标相对元素左上角的偏移，之后 fixed 定位始终用这个固定偏移，
+    // 不再读取元素自身 rect（否则 fixed 后每帧读到的 top 是上一帧设置值，偏移会累积导致飞走）
+    sortDrag = {
+      id: item.dataset.id, el: item,
+      startY: e.clientY, placeholder: null, active: false, pointerId: e.pointerId,
+      grabX: e.clientX - rect.left, grabY: e.clientY - rect.top,
+      startLeft: rect.left, startTop: rect.top, startWidth: rect.width
+    };
     try { item.setPointerCapture(e.pointerId); } catch (_) { /* 合成事件无 active pointer 时忽略 */ }
   });
   listEl.addEventListener('pointermove', (e) => {
@@ -383,14 +391,13 @@ function bind() {
       sortDrag.el.style.position = 'fixed';
       sortDrag.el.style.zIndex = '50';
       sortDrag.el.style.pointerEvents = 'none';
-      sortDrag.el.style.width = (sortDrag.placeholder.getBoundingClientRect().width) + 'px';
+      sortDrag.el.style.width = sortDrag.startWidth + 'px';
     }
     e.preventDefault();
-    // 悬浮元素跟随鼠标（保持水平位置，垂直跟随）
-    const r = sortDrag.el.getBoundingClientRect();
-    const offsetY = sortDrag.startY - r.top;
-    sortDrag.el.style.left = r.left + 'px';
-    sortDrag.el.style.top = (e.clientY - offsetY) + 'px';
+    // 悬浮元素跟随鼠标：用 pointerdown 时记录的固定偏移，绝不读取元素自身 rect
+    // 水平位置固定不变，只垂直跟随，避免横向漂移
+    sortDrag.el.style.left = sortDrag.startLeft + 'px';
+    sortDrag.el.style.top = (e.clientY - sortDrag.grabY) + 'px';
     // 计算插入点并移动占位符（支持跨组）
     clearDropMarks();
     const t = findDropTarget(e.clientY);
