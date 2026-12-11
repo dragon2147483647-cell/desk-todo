@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('deskAPI', {
   orbSavePosition: () => ipcRenderer.send('orb-position-save'),
   onExpanded: (cb) => ipcRenderer.on('window-expanded', cb),
   onCollapsed: (cb) => ipcRenderer.on('window-collapsed', cb),
+  onShown: (cb) => ipcRenderer.on('window-shown', cb),
 
   // 数据
   getStore: () => ipcRenderer.invoke('store-get'),

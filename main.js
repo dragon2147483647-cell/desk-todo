@@ -282,7 +282,10 @@ function hideWindow() {
 }
 function showWindow() {
   isHidden = false;
-  if (win) win.show();
+  if (win) {
+    win.show();
+    if (!win.isDestroyed()) win.webContents.send('window-shown');
+  }
   updateTrayMenu();
 }
 

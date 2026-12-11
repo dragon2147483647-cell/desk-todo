@@ -10,6 +10,7 @@ let pomoMinutes = 25;
 let finishedSession = null;
 let modalOpen = false;
 let suppressCollapse = 0; // 番茄完成弹窗期间的防误收起截止时间戳
+let keepOpen = false; // 图钉锁定：true 时鼠标移开不收起，卡片持续展开
 
 /* ---------------- 工具 ---------------- */
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
@@ -277,10 +278,12 @@ function bind() {
   });
   document.body.addEventListener('mouseleave', () => {
     clearHover();
-    if (!document.body.classList.contains('collapsed') && !modalOpen && Date.now() > suppressCollapse) api.collapse();
+    // 锁定时（图钉激活）鼠标移开不收起；未锁定时才收起
+    if (!keepOpen && !document.body.classList.contains('collapsed') && !modalOpen && Date.now() > suppressCollapse) api.collapse();
   });
   api.onExpanded(() => { clearHover(); document.body.classList.remove('collapsed'); });
   api.onCollapsed(() => { clearHover(); document.body.classList.add('collapsed'); });
+  api.onShown(() => { if (keepOpen && document.body.classList.contains('collapsed')) api.expand(); });
 
   // 标签页
   $('#tabs').addEventListener('click', (e) => {
@@ -479,10 +482,11 @@ function bind() {
   $('#quickInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') addTodo(); });
 
   // 头部按钮
-  $('#pinBtn').classList.add('active');
+  // 图钉 = 保持展开：激活时鼠标移开不收起，方便持续查看/操作清单
   $('#pinBtn').addEventListener('click', () => {
-    const on = $('#pinBtn').classList.toggle('active');
-    api.pin(on);
+    keepOpen = !keepOpen;
+    $('#pinBtn').classList.toggle('active', keepOpen);
+    if (keepOpen && document.body.classList.contains('collapsed')) api.expand();
   });
   $('#eyeBtn').addEventListener('click', () => api.hide());
   $('#pomoBtn').addEventListener('click', () => {

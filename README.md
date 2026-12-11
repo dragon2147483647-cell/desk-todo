@@ -8,6 +8,7 @@ An always-on-top, hover-to-expand desktop to-do widget for macOS. The goal is si
 - **Drag to reorder** — drag any task to reorder it, or drop it into another category group to recategorize. Order is saved automatically.
 - **Fireworks on complete** — checking off a task bursts a small celebratory firework on the card.
 - **Hover vs drag** — hovering expands the card after a short delay; pressing and holding the orb drags it instead (a plain click expands it).
+- **Pin to keep open** — click the pin button to keep the card expanded so it no longer collapses when the mouse leaves; click again to restore auto-collapse.
 - **Status tabs** — To-do / Pending / Completed / Cancelled.
 - **Grouped by category** — work / life / sports / study (collapsible groups).
 - **Quick add** — type and press Enter. Inline syntax: `#work` for category, `!12/27` for due date, `@9:00` for a reminder.
