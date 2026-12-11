@@ -240,10 +240,11 @@ function bind() {
     orbDragging = true;
     orbMoved = false;
     lastX = e.screenX; lastY = e.screenY;
-    orbEl.setPointerCapture(e.pointerId);
+    try { orbEl.setPointerCapture(e.pointerId); } catch (_) { /* 捕获失败时靠 document 级兜底 */ }
     e.preventDefault();
   });
-  orbEl.addEventListener('pointermove', (e) => {
+  // 拖动跟随：用 document 级监听，指针捕获成功/失败都能跟踪，且只处理一次
+  document.addEventListener('pointermove', (e) => {
     if (!orbDragging) return;
     const dx = e.screenX - lastX, dy = e.screenY - lastY;
     if (dx || dy) {
@@ -265,6 +266,8 @@ function bind() {
   };
   orbEl.addEventListener('pointerup', endDrag);
   orbEl.addEventListener('pointercancel', endDrag);
+  document.addEventListener('pointerup', endDrag);
+  document.addEventListener('pointercancel', endDrag);
 
   // hover 延迟展开 / 移开收起
   document.body.addEventListener('mouseenter', () => {
